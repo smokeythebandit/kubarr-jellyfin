@@ -46,25 +46,69 @@ jobs:
             case "$r" in success|skipped) ;; *) exit 1 ;; esac
           done
 
+  # Publishes the plugin image. A v* tag pushed by hand publishes that
+  # version. A push to main that changes what ends up in the image (for
+  # example a merged Dependabot update) cuts the next patch release: it builds
+  # and pushes the image, then records the tag. A tag pushed with GITHUB_TOKEN
+  # starts no new run, so nothing is built twice. Kubarr picks the new tag up
+  # through Dependabot in kubarr-charts.
   image:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - id: version
+        name: Pick version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "new_tag=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          last=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)
+          if [ -z "$last" ]; then
+            echo "::notice::No release tag yet; push v1.0.0 by hand first"
+            exit 0
+          fi
+          if git diff --quiet "$last" HEAD -- src Dockerfile install.sh meta.json Directory.Build.props '*.slnx'; then
+            echo "::notice::Nothing in the image changed since $last"
+            exit 0
+          fi
+          IFS=. read -r major minor patch <<< "${last#v}"
+          echo "version=$major.$minor.$((patch + 1))" >> "$GITHUB_OUTPUT"
+          echo "new_tag=true" >> "$GITHUB_OUTPUT"
+
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.version.outputs.version != ''
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build and push
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER}/kubarr-jellyfin"
-          docker build --build-arg VERSION="$version" -t "$image:$version" .
-          docker push "$image:$version"
+          docker build --build-arg VERSION="$VERSION" -t "$image:$VERSION" .
+          docker push "$image:$VERSION"
+
+      - name: Record the release tag
+        if: steps.version.outputs.new_tag == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA" >/dev/null
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --title "v$VERSION" --generate-notes --verify-tag

@@ -10,7 +10,7 @@ RUN dotnet test -c Release \
  && cp /out/Jellyfin.Plugin.Kubarr.dll /plugin/ \
  && sed "s/\"version\": \"[^\"]*\"/\"version\": \"${VERSION}.0\"/" meta.json > /plugin/meta.json
 
-FROM busybox:1.37
+FROM busybox:1.38
 COPY --from=build /plugin /plugin
 COPY install.sh /install.sh
 USER 65534
