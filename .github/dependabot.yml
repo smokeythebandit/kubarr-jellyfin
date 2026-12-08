@@ -23,6 +23,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # The SDK major must match TargetFramework (net10.0), which follows the
+      # .NET runtime Jellyfin ships; an SDK 11 image can't run net10 tests.
+      - dependency-name: dotnet/sdk
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
