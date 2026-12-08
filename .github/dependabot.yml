@@ -1,0 +1,33 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # Jellyfin.Controller and Jellyfin.Database.Implementations set the
+      # plugin ABI (meta.json targetAbi) and must move together.
+      jellyfin:
+        patterns: ["Jellyfin.*"]
+      nuget:
+        patterns: ["*"]
+        exclude-patterns: ["Jellyfin.*"]
+    ignore:
+      # A minor/major Jellyfin package bump makes the plugin require a newer
+      # Jellyfin server. Do those by hand, together with targetAbi and the
+      # Jellyfin version Kubarr ships.
+      - dependency-name: "Jellyfin.*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
