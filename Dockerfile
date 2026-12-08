@@ -1,6 +1,6 @@
 # The image only carries the built plugin. Kubarr's Jellyfin chart runs it as
 # an init container that copies /plugin into Jellyfin's plugin folder.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY . .
 ARG VERSION=1.0.0
